@@ -47,6 +47,19 @@ const samples = [
     shipTo: { same: false, name: 'Sample Site Ltd', address: 'Plot 5, Sample Industrial Area', city: 'Noida', pin: '201301', stateCode: '09' } } },
   { name: 'challan-priced-draft', doc: { type: 'DC', status: 'DRAFT', number: '', date: '2026-11-24', party, pos: {}, refs: {}, items: items.slice(1, 3).map((i) => ({ ...i, discountPct: 0 })), terms: '', shipTo: { same: true } }, watermark: 'DRAFT' },
   { name: 'invoice-signed-bw', bw: true, images: { logo: null, signature: TEST_SIGN }, doc: { type: 'INV', status: 'FINAL', number: 'PEW/26-27/0004', date: '2026-11-24', party, pos: { code: '07' }, refs: { vehicleNo: 'DL1AB1234' }, items: items.slice(0, 3), terms: 'Subject to Delhi jurisdiction.', shipTo: { same: true } } },
+  // Quotation (owner, 4 Dec): its own phone and email, no signatory, no bank details (a quotation asks for no payment).
+  { name: 'quotation', doc: { type: 'QT', status: 'FINAL', number: 'PEW-QT/2627/01', date: '2026-12-04', party: { ...party, gstin: '', stateCode: '09', city: 'Varanasi', pin: '221002', address: 'Sample Colony' }, pos: { code: '09' },
+    refs: { validTill: '2026-12-19', paymentTerms: '50% advance, rest on completion', deliveryPeriod: '2 weeks from order', poNumber: 'ENQ/77' },
+    items: [{ name: 'Site survey', description: 'Site and power survey with report, one visit per location', type: 'Service', hsn: '998346', qty: 17, unit: 'Visit', rate: 3000, discountPct: 0, gstRate: 18 }],
+    notes: 'Thank you for your enquiry.', terms: '1. This quotation is valid until the date shown.\n2. GST is charged at the rates shown.\n3. Work starts after we receive your order.\n4. Subject to Delhi jurisdiction.',
+    shipTo: { same: false, name: 'Survey sites (17 locations)', address: 'As listed in Annexure A', city: 'Agra, Prayagraj and Varanasi', stateCode: '09' },
+    print: { phone: '+91 00000 22222', email: 'quotes@example.com', sign: false, bank: false } } },
+  // The same quotation as "Signed B&W PDF": the signatory prints there even though the document hides it.
+  { name: 'quotation-signed-bw', bw: true, signed: true, images: { logo: null, signature: TEST_SIGN }, doc: { type: 'QT', status: 'FINAL', number: 'PEW-QT/2627/01', date: '2026-12-04', party, pos: { code: '07' }, refs: {},
+    items: items.slice(3), terms: 'Subject to Delhi jurisdiction.', shipTo: { same: true }, print: { sign: false, bank: false } } },
+  // A challan without the signatory block: the receiver's block stays.
+  { name: 'challan-no-sign', doc: { type: 'DC', status: 'FINAL', number: 'PEW-DC/2627/02', date: '2026-12-04', party, pos: {}, declaredValue: 1000, refs: {},
+    items: [{ name: 'Cable gland', type: 'Goods', hsn: '85369090', qty: 2, unit: 'Nos' }], terms: '', shipTo: { same: true }, print: { sign: false } } },
   { name: 'invoice-draft', doc: { type: 'INV', status: 'DRAFT', number: '', date: '2026-10-24', party, pos: { code: '07' }, refs: {}, items: items.slice(3), terms: 'Subject to Delhi jurisdiction.', shipTo: { same: true } }, watermark: 'DRAFT' },
 ];
 
@@ -55,7 +68,7 @@ for (const s of samples) {
   const doc = { ...s.doc, firm: settings.firm, bank: settings.bank, sign: settings.sign };
   const supplier = doc.type === 'PO' ? doc.party.stateCode : settings.firm.stateCode;
   const calc = PB.compute(doc, supplier);
-  const dd = PBPDF.build(doc, calc, settings, s.images || { logo: null, signature: null }, { watermark: s.watermark, bw: !!s.bw });
+  const dd = PBPDF.build(doc, calc, settings, s.images || { logo: null, signature: null }, { watermark: s.watermark, bw: !!s.bw, signed: !!s.signed });
   const pdf = printer.createPdfKitDocument(dd);
   const file = path.join(out, s.name + '.pdf');
   const ws = fs.createWriteStream(file);

@@ -1,4 +1,4 @@
-// Proline Billing 2026-11-24 05:26 — built from billing/src (shared.js + server.js). Edit the source, not this file.
+// Proline Billing 2026-12-04 07:49 — built from billing/src (shared.js + server.js). Edit the source, not this file.
 
 /*
  * Proline Billing — shared rules, used by the server (Code.gs) and the browser (Index.html).
@@ -28,6 +28,9 @@ var PB = (function () {
   var TYPES = {
     INV: { code: 'INV', title: 'Tax Invoice', short: 'Invoice', folder: 'Tax Invoices', defaultPrefix: 'PEW' },
     PI: { code: 'PI', title: 'Proforma Invoice', short: 'Proforma', folder: 'Proforma Invoices', defaultPrefix: 'PEW-PI' },
+    // Quotation (owner, 4 Dec): the price offer before an order. Like a proforma it is not a GST document,
+    // but it asks for no payment: by default it prints no bank details.
+    QT: { code: 'QT', title: 'Quotation', short: 'Quotation', folder: 'Quotations', defaultPrefix: 'PEW-QT' },
     PO: { code: 'PO', title: 'Purchase Order', short: 'PO', folder: 'Purchase Orders', defaultPrefix: 'PEW-PO' },
     // Delivery challan (owner, 24 Nov): goods sent to a customer or site, with quantities, HSN and a value, and no GST.
     DC: { code: 'DC', title: 'Delivery Challan', short: 'Challan', folder: 'Delivery Challans', defaultPrefix: 'PEW-DC' }
@@ -244,11 +247,12 @@ var PB = (function () {
     var alias = { orissa: '21', pondicherry: '34', jammukashmir: '01', jk: '01', andaman: '35', dnhdd: '26', newdelhi: '07', nct: '07', nctofdelhi: '07' };
     return alias[k] || '';
   }
-  /** "Tax invoice", "Invoice", "INV" → "INV"; "Proforma", "Performa", "PI" → "PI"; "PO", "Purchase order" → "PO". */
+  /** "Tax invoice", "Invoice", "INV" → "INV"; "Proforma", "Performa", "PI" → "PI"; "Quotation", "Quote", "QT" → "QT"; "PO", "Purchase order" → "PO". */
   function docTypeOf(v) {
     var k = normKey(v);
     if (!k) return '';
     if (k === 'pi' || k.indexOf('proforma') >= 0 || k.indexOf('performa') >= 0 || k.indexOf('preinvoice') >= 0) return 'PI';
+    if (k === 'qt' || k === 'qtn' || k.indexOf('quotation') >= 0 || k.indexOf('quote') >= 0 || k.indexOf('quatation') >= 0) return 'QT';
     if (k === 'po' || k.indexOf('purchase') >= 0) return 'PO';
     if (k === 'inv' || k.indexOf('invoice') >= 0) return 'INV';
     return '';
@@ -313,12 +317,12 @@ var PB = (function () {
   function exGstin(s14) { return s14 + gstinCheckChar(s14); }
   var IMPORT = {
     documents: {
-      title: 'Invoices, proformas and POs', file: 'Proline billing import - documents',
+      title: 'Invoices, quotations, proformas and POs', file: 'Proline billing import - documents',
       columns: ['Type', 'Doc no.', 'Status', 'Date', 'Customer or vendor', 'GSTIN', 'Address', 'City', 'PIN', 'State', 'Place of supply',
         'Item', 'Item details', 'Goods or service', 'HSN/SAC', 'Qty', 'Unit', 'Rate', 'Discount %', 'GST %',
         'Rates include GST', 'Round off', 'Reverse charge', 'Reference', 'Notes', 'Cancel reason'],
       notes: [
-        ['Type', 'Invoice, Proforma or PO.'],
+        ['Type', 'Invoice, Quotation, Proforma or PO.'],
         ['Doc no.', 'The same value on every line of one document. Final or Cancelled: the number it was issued with, e.g. PEW/2627/05. Draft: any label (1, 2, A…) just to group its lines; the number is given when you finalise it in the app.'],
         ['Status', 'Draft (to finish in the app), Final or Issued (already issued, recorded as it is), or Cancelled (recorded as cancelled; its number can be given again).'],
         ['Date', 'Day first: 28-09-2026, 28/09/2026 or 28 Sep 2026.'],
@@ -469,14 +473,15 @@ var DEFAULT_SETTINGS = {
   'bank.name': '', 'bank.accountName': 'Proline Electrical Works', 'bank.accountNo': '', 'bank.ifsc': '', 'bank.branch': '', 'bank.upi': '',
   'sign.name': 'Vineet Saini', 'sign.designation': 'Proprietor', 'sign.use': 'bw',
   'brand.logoFileId': '', 'brand.signatureFileId': '',
-  'series.INV.prefix': 'PEW', 'series.PI.prefix': 'PEW-PI', 'series.PO.prefix': 'PEW-PO', 'series.DC.prefix': 'PEW-DC', 'series.pad': '4', 'series.fyStyle': '26-27',
-  'series.INV.reuse': '', 'series.PI.reuse': '', 'series.PO.reuse': '', 'series.DC.reuse': '',
+  'series.INV.prefix': 'PEW', 'series.PI.prefix': 'PEW-PI', 'series.QT.prefix': 'PEW-QT', 'series.PO.prefix': 'PEW-PO', 'series.DC.prefix': 'PEW-DC', 'series.pad': '4', 'series.fyStyle': '26-27',
+  'series.INV.reuse': '', 'series.PI.reuse': '', 'series.QT.reuse': '', 'series.PO.reuse': '', 'series.DC.reuse': '',
   'pdf.copies': 'Original',
   'terms.INV': '1. Payment is due by the due date shown. Please quote the invoice number when you pay.\n2. Warranty on chargers, batteries and other equipment is as per the manufacturer\'s terms.\n3. Goods once supplied are not taken back except under the manufacturer\'s warranty.\n4. Subject to Delhi jurisdiction.',
   'terms.PI': '1. This is a proforma invoice and not a tax invoice. A tax invoice will be issued on supply.\n2. Prices are valid until the date shown.\n3. Work starts after the advance payment is received.\n4. Subject to Delhi jurisdiction.',
   'terms.PO': '1. Please quote this PO number on your invoice, delivery challan and all letters.\n2. Supply must match the specifications and quantities in this order; goods that do not may be returned at your cost.\n3. Send your tax invoice with GSTIN and HSN codes, and the e-way bill where required.\n4. Payment as per the terms in this order, after the goods are received and checked.\n5. Subject to Delhi jurisdiction.',
+  'terms.QT': '1. This quotation is valid until the date shown.\n2. GST is charged at the rates shown.\n3. Work starts after we receive your order.\n4. Subject to Delhi jurisdiction.',
   'terms.DC': '1. Please check the goods when they arrive, then sign and stamp this challan.\n2. This challan is not a tax invoice.\n3. Subject to Delhi jurisdiction.',
-  'notes.INV': 'Thank you for your business.', 'notes.PI': '', 'notes.PO': '', 'notes.DC': '',
+  'notes.INV': 'Thank you for your business.', 'notes.PI': '', 'notes.QT': 'Thank you for your enquiry.', 'notes.PO': '', 'notes.DC': '',
   'email.to': 'Sales@prolineelectricalworks.com', 'email.cc': '', 'email.onFinalise': 'yes',
   'drive.rootFolderId': ''
 };
@@ -550,7 +555,7 @@ function apiSaveSettings(obj) {
     clean['firm.stateCode'] = g.stateCode;
     if (!clean['firm.pan']) clean['firm.pan'] = g.pan;
   }
-  ['INV', 'PI', 'PO', 'DC'].forEach(function (t) {
+  Object.keys(PB.TYPES).forEach(function (t) {
     var p = clean['series.' + t + '.prefix'];
     if (p != null && !/^[A-Za-z0-9\-]{0,10}$/.test(p)) throw new Error('A number prefix may use letters, digits and "-", up to 10 characters.');
     if (clean['series.' + t + '.reuse'] != null) clean['series.' + t + '.reuse'] = splitList_(clean['series.' + t + '.reuse']).join(', ');
@@ -1044,6 +1049,10 @@ function normaliseDoc_(doc) {
   doc.refs = doc.refs || {};
   doc.shipTo = doc.shipTo || { same: true };
   doc.annexure = doc.annexure || { enabled: false };
+  // What this PDF prints (owner, 4 Dec): its own phone and email (empty: the ones in Settings), and the
+  // authorised signatory and bank details on or off. A document saved before this prints both.
+  var pr = doc.print || {};
+  doc.print = { phone: String(pr.phone || '').trim(), email: String(pr.email || '').trim(), sign: pr.sign !== false, bank: pr.bank !== false };
   return doc;
 }
 
@@ -1267,7 +1276,8 @@ function saveSettingsRaw_(obj) {
 function settings_() {
   var raw = settingsRaw_();
   var g = function (k) { return raw[k] != null ? raw[k] : (DEFAULT_SETTINGS[k] || ''); };
-  var out = { firm: {}, bank: {}, sign: {}, brand: {}, series: { INV: {}, PI: {}, PO: {}, DC: {} }, pdf: {}, terms: {}, notes: {}, email: {}, drive: {} };
+  var out = { firm: {}, bank: {}, sign: {}, brand: {}, series: {}, pdf: {}, terms: {}, notes: {}, email: {}, drive: {} };
+  Object.keys(PB.TYPES).forEach(function (t) { out.series[t] = {}; });
   Object.keys(DEFAULT_SETTINGS).forEach(function (k) {
     var parts = k.split('.');
     if (parts.length === 3) out[parts[0]][parts[1]][parts[2]] = g(k);

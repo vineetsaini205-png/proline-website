@@ -413,6 +413,55 @@ const page_ = 'file://' + path.join(__dirname, '..', 'dist', 'test.html');
   const signedBytes = require('fs').readFileSync(await dlSigned.path());
   assert.ok(signedBytes.length > 10000 && signedBytes.slice(0, 5).toString() === '%PDF-', 'a real PDF');
 
+  // Quotation (owner, 4 Dec): own series, no bank details by default, its own phone, signatory off; then a proforma from it.
+  await page.click('.new [data-new="QT"]');
+  await page.waitForFunction(() => /New quotation/.test(document.querySelector('.doc-head h1').textContent));
+  await idle();
+  await page.fill('[data-party-pick]', 'Sample Customer Pvt Ltd');
+  await page.dispatchEvent('[data-party-pick]', 'change');
+  await page.waitForSelector('[data-reg-pick]');
+  await page.fill('.line[data-i="0"] [data-k="name"]', 'Site survey');
+  await page.dispatchEvent('.line[data-i="0"] [data-k="name"]', 'change');
+  await page.fill('.line[data-i="0"] [data-k="qty"]', '17');
+  await page.fill('.line[data-i="0"] [data-k="rate"]', '3000');
+  assert.ok(await page.$('[data-f="refs.validTill"]'), 'a quotation has a validity date');
+  assert.equal(await page.isChecked('[data-f="print.bank"]'), false, 'a quotation starts without bank details');
+  assert.equal(await page.isChecked('[data-f="print.sign"]'), true);
+  await page.fill('[data-f="print.phone"]', '+91 00000 22222');
+  await page.uncheck('[data-f="print.sign"]');
+  await shot('15-quotation-draft');
+  await page.click('.doc-head [data-action="doc-finalise"]');
+  await page.click('#cb-ok');
+  await page.waitForFunction(() => /PEW-QT\//.test(document.querySelector('.doc-head h1').textContent), null, { timeout: 20000 });
+  await page.waitForFunction(() => /Make proforma/.test(document.querySelector('.doc-head').textContent), null, { timeout: 20000 });
+  await idle();
+  const qtNo = await page.evaluate(() => PBApp.S.doc.number);
+  assert.equal(await page.evaluate(() => PBApp.S.doc.print.sign), false);
+  await page.click('.doc-head [data-action="doc-to-proforma"]');
+  await page.waitForFunction(() => /New proforma invoice/.test(document.querySelector('.doc-head h1').textContent));
+  assert.equal(await page.inputValue('[data-f="refs.quoteRef"]'), qtNo, 'the quotation number goes on the proforma');
+  assert.equal(await page.isChecked('[data-f="print.bank"]'), true, 'a proforma asks for payment: bank details on');
+  assert.equal(await page.isChecked('[data-f="print.sign"]'), false, 'the signatory choice goes along');
+  assert.equal(await page.inputValue('[data-f="print.phone"]'), '+91 00000 22222');
+  assert.match(await page.textContent('#toast'), new RegExp('made from ' + qtNo.replace(/\//g, '\\/')));
+  await page.click('.doc-head [data-action="doc-save"]');
+  await page.waitForFunction(() => /Draft saved/.test(document.getElementById('toast').textContent));
+  await idle();
+  // A proforma draft made into a quotation: its own terms go along.
+  await page.fill('[data-f="terms"]', 'Survey terms for this deal.');
+  await page.click('.doc-head [data-action="doc-to-quotation"]');
+  await page.waitForFunction(() => /New quotation/.test(document.querySelector('.doc-head h1').textContent));
+  assert.equal(await page.inputValue('[data-f="terms"]'), 'Survey terms for this deal.');
+  assert.equal(await page.isChecked('[data-f="print.bank"]'), false);
+  assert.equal(await page.evaluate(() => PBApp.S.docs.filter((d) => d.type === 'PI' && d.status === 'DRAFT').length >= 1), true, 'the changed proforma draft was saved first');
+  await page.click('.doc-head [data-action="doc-save"]');
+  await page.waitForFunction(() => /Draft saved/.test(document.getElementById('toast').textContent));
+  await idle();
+  await page.click('.tabs [data-view="docs"]');
+  await page.click('[data-ftype="QT"]');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('table.list tbody tr')].length), 2, 'the Quotations filter lists the two quotations');
+  await shot('16-quotations-list');
+
   // Series check: no gaps.
   await page.click('.tabs [data-view="settings"]');
   await page.click('[data-action="series-check"]');
@@ -435,7 +484,7 @@ const page_ = 'file://' + path.join(__dirname, '..', 'dist', 'test.html');
   await page.waitForFunction(() => /New delivery challan/.test(document.querySelector('.doc-head h1').textContent));
   await page.screenshot({ path: path.join(out, '14-phone-challan.png'), fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'challan: no sideways scrolling on a phone');
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.new .btn')].every((b) => b.scrollWidth <= b.clientWidth + 1)), true, 'the four new-document buttons fit on a phone');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.new .btn')].every((b) => b.scrollWidth <= b.clientWidth + 1)), true, 'the five new-document buttons fit on a phone');
 
   assert.deepEqual(errors, []);
   console.log('UI flow passed: settings, items, parties, invoice IGST, proforma + annexure → invoice, PO, cancel, number style 2627, import by paste, reuse a cancelled number, typed number check, paste lines, amend and cancel from the list, generate the PDF again, templates, xlsx upload, delivery challan, challan from a proforma, signed black-and-white PDF, series check, phone layout');

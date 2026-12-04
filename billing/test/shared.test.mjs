@@ -195,4 +195,25 @@ t('delivery challan: no GST, an approximate value or the rates, HSN and value ne
   assert.match(PB.checkDocNumber('INV', 'PEW 1'), /^A tax invoice number may only use/);
 });
 
+t('quotation type (owner, 4 Dec)', () => {
+  assert.equal(PB.TYPES.QT.title, 'Quotation');
+  assert.equal(PB.TYPES.QT.defaultPrefix, 'PEW-QT');
+  assert.equal(PB.docTypeOf('Quotation'), 'QT');
+  assert.equal(PB.docTypeOf('Quote'), 'QT');
+  assert.equal(PB.docTypeOf('QT'), 'QT');
+  assert.equal(PB.docTypeOf('Quatation'), 'QT', 'common misspelling');
+  assert.equal(PB.docTypeOf('Proforma'), 'PI');
+  assert.equal(PB.docTypeOf('Invoice'), 'INV');
+  const firm = { legalName: 'Sample Firm', gstin: '07ABCDE1234F1Z' + PB.gstinCheckChar('07ABCDE1234F1Z'), address1: 'Sample Road' };
+  const qt = { type: 'QT', date: '2026-12-04', party: { name: 'A' }, pos: { code: '09' }, items: [{ name: 'Site survey', type: 'Service', hsn: '998346', qty: 17, unit: 'Visit', rate: 3000, gstRate: 18 }] };
+  assert.deepEqual(PB.validate(qt, firm), []);
+  assert.deepEqual(PB.validate({ ...qt, pos: {} }, firm), ['Choose the place of supply.']);
+  const c = PB.compute(qt, '07');
+  assert.equal(c.intra, false, 'sites in another state: IGST');
+  assert.equal(c.taxable, 51000);
+  assert.equal(c.igst, 9180);
+  assert.equal(c.payable, 60180);
+  assert.equal(PB.checkDocNumber('QT', 'PEW-QT/2627/01'), '', 'no length rule for quotations');
+});
+
 console.log(`${n} checks passed`);

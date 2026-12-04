@@ -26,6 +26,9 @@ var PB = (function () {
   var TYPES = {
     INV: { code: 'INV', title: 'Tax Invoice', short: 'Invoice', folder: 'Tax Invoices', defaultPrefix: 'PEW' },
     PI: { code: 'PI', title: 'Proforma Invoice', short: 'Proforma', folder: 'Proforma Invoices', defaultPrefix: 'PEW-PI' },
+    // Quotation (owner, 4 Dec): the price offer before an order. Like a proforma it is not a GST document,
+    // but it asks for no payment: by default it prints no bank details.
+    QT: { code: 'QT', title: 'Quotation', short: 'Quotation', folder: 'Quotations', defaultPrefix: 'PEW-QT' },
     PO: { code: 'PO', title: 'Purchase Order', short: 'PO', folder: 'Purchase Orders', defaultPrefix: 'PEW-PO' },
     // Delivery challan (owner, 24 Nov): goods sent to a customer or site, with quantities, HSN and a value, and no GST.
     DC: { code: 'DC', title: 'Delivery Challan', short: 'Challan', folder: 'Delivery Challans', defaultPrefix: 'PEW-DC' }
@@ -242,11 +245,12 @@ var PB = (function () {
     var alias = { orissa: '21', pondicherry: '34', jammukashmir: '01', jk: '01', andaman: '35', dnhdd: '26', newdelhi: '07', nct: '07', nctofdelhi: '07' };
     return alias[k] || '';
   }
-  /** "Tax invoice", "Invoice", "INV" → "INV"; "Proforma", "Performa", "PI" → "PI"; "PO", "Purchase order" → "PO". */
+  /** "Tax invoice", "Invoice", "INV" → "INV"; "Proforma", "Performa", "PI" → "PI"; "Quotation", "Quote", "QT" → "QT"; "PO", "Purchase order" → "PO". */
   function docTypeOf(v) {
     var k = normKey(v);
     if (!k) return '';
     if (k === 'pi' || k.indexOf('proforma') >= 0 || k.indexOf('performa') >= 0 || k.indexOf('preinvoice') >= 0) return 'PI';
+    if (k === 'qt' || k === 'qtn' || k.indexOf('quotation') >= 0 || k.indexOf('quote') >= 0 || k.indexOf('quatation') >= 0) return 'QT';
     if (k === 'po' || k.indexOf('purchase') >= 0) return 'PO';
     if (k === 'inv' || k.indexOf('invoice') >= 0) return 'INV';
     return '';
@@ -311,12 +315,12 @@ var PB = (function () {
   function exGstin(s14) { return s14 + gstinCheckChar(s14); }
   var IMPORT = {
     documents: {
-      title: 'Invoices, proformas and POs', file: 'Proline billing import - documents',
+      title: 'Invoices, quotations, proformas and POs', file: 'Proline billing import - documents',
       columns: ['Type', 'Doc no.', 'Status', 'Date', 'Customer or vendor', 'GSTIN', 'Address', 'City', 'PIN', 'State', 'Place of supply',
         'Item', 'Item details', 'Goods or service', 'HSN/SAC', 'Qty', 'Unit', 'Rate', 'Discount %', 'GST %',
         'Rates include GST', 'Round off', 'Reverse charge', 'Reference', 'Notes', 'Cancel reason'],
       notes: [
-        ['Type', 'Invoice, Proforma or PO.'],
+        ['Type', 'Invoice, Quotation, Proforma or PO.'],
         ['Doc no.', 'The same value on every line of one document. Final or Cancelled: the number it was issued with, e.g. PEW/2627/05. Draft: any label (1, 2, A…) just to group its lines; the number is given when you finalise it in the app.'],
         ['Status', 'Draft (to finish in the app), Final or Issued (already issued, recorded as it is), or Cancelled (recorded as cancelled; its number can be given again).'],
         ['Date', 'Day first: 28-09-2026, 28/09/2026 or 28 Sep 2026.'],

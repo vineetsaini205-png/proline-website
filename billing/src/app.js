@@ -121,7 +121,7 @@
     var invFy = S.docs.filter(function (d) { return d.type === 'INV' && d.status === 'FINAL' && (d.fy || PB.fy(d.date).long) === cur.long; });
     var invTotal = invFy.reduce(function (a, d) { return a + (+d.payable || 0); }, 0);
     var drafts = S.docs.filter(function (d) { return d.status === 'DRAFT'; }).length;
-    var seriesLine = ['INV', 'PI', 'PO', 'DC'].map(function (t) { return '<div><span class="muted">' + esc(PB.TYPES[t].short) + '</span> <b>' + esc((S.series[t] || {}).next || '') + '</b></div>'; }).join('');
+    var seriesLine = ['INV', 'QT', 'PI', 'PO', 'DC'].map(function (t) { return '<div><span class="muted">' + esc(PB.TYPES[t].short) + '</span> <b>' + esc((S.series[t] || {}).next || '') + '</b></div>'; }).join('');
     var rows = list.map(function (d) {
       var id = esc(d.id);
       var acts = d.status === 'FINAL' ? '<span class="row-acts"><button class="btn small" data-row-action="amend" data-id="' + id + '">Amend</button><button class="btn small danger ghost" data-row-action="cancel" data-id="' + id + '">Cancel</button></span>' : '';
@@ -137,14 +137,14 @@
       '</section>' +
       '<section class="card">' +
       '<div class="filters">' +
-      '<div class="seg">' + [['ALL', 'All'], ['INV', 'Invoices'], ['PI', 'Proforma'], ['PO', 'POs'], ['DC', 'Challans']].map(function (o) { return '<button data-ftype="' + o[0] + '" class="' + (f.type === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="seg">' + [['ALL', 'All'], ['INV', 'Invoices'], ['QT', 'Quotations'], ['PI', 'Proforma'], ['PO', 'POs'], ['DC', 'Challans']].map(function (o) { return '<button data-ftype="' + o[0] + '" class="' + (f.type === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>' +
       '<select data-fstatus aria-label="Status">' + options([['ALL', 'Any status'], ['DRAFT', 'Drafts'], ['FINAL', 'Final'], ['CANCELLED', 'Cancelled']], f.status) + '</select>' +
       '<select data-ffy aria-label="Financial year"><option value="">All years</option>' + options(Object.keys(fys).sort().reverse(), f.fy) + '</select>' +
       '<input type="search" data-fq placeholder="Search name, number or GSTIN" value="' + esc(f.q) + '">' +
       '<button class="btn small" data-view="import">Import from Excel</button>' +
       '</div>' +
       (rows ? '<div class="table-wrap"><table class="list"><thead><tr><th>Type</th><th>Number</th><th>Date</th><th>Customer / vendor</th><th class="num">Amount</th><th>Status</th><th></th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-        : '<div class="empty"><p>No documents yet.</p><p class="muted">Start with <b>+ Invoice</b>, <b>+ Proforma</b>, <b>+ PO</b> or <b>+ Challan</b> at the top, or <a href="#" data-view="import">import from Excel</a>. Add your firm details in <a href="#" data-view="settings">Settings</a> first.</p></div>') +
+        : '<div class="empty"><p>No documents yet.</p><p class="muted">Start with <b>+ Invoice</b>, <b>+ Quote</b>, <b>+ Proforma</b>, <b>+ PO</b> or <b>+ Challan</b> at the top, or <a href="#" data-view="import">import from Excel</a>. Add your firm details in <a href="#" data-view="settings">Settings</a> first.</p></div>') +
       '</section>';
   }
 
@@ -271,7 +271,7 @@
   }
   function viewSettings() {
     var s = S.settings, g = s.firm.gstin ? PB.checkGstin(s.firm.gstin) : null;
-    var series = ['INV', 'PI', 'PO', 'DC'].map(function (t) {
+    var series = ['INV', 'QT', 'PI', 'PO', 'DC'].map(function (t) {
       var st = S.series[t] || {};
       return '<div class="series-row"><b>' + esc(PB.TYPES[t].title) + '</b><span>Next: <code>' + esc(st.next || '') + '</code>' +
         ((st.reuse || []).length ? '<br><span class="muted small">Can be given again: ' + esc(st.reuse.join(', ')) + '</span>' : '') + '</span>' +
@@ -288,7 +288,7 @@
       sField('firm.pan', 'PAN') + sField('firm.udyam', 'Udyam number (optional)') +
       sField('firm.phone', 'Phone on documents') + sField('firm.email', 'Email on documents') + sField('firm.website', 'Website') +
       '</div></section>' +
-      '<section class="card"><h2>Bank and UPI (on invoices and proformas)</h2><div class="grid2">' +
+      '<section class="card"><h2>Bank and UPI (on invoices and proformas; on a quotation only when you tick it)</h2><div class="grid2">' +
       sField('bank.name', 'Bank name') + sField('bank.accountName', 'Account name') + sField('bank.accountNo', 'Account number', { inputmode: 'numeric' }) +
       sField('bank.ifsc', 'IFSC') + sField('bank.branch', 'Branch') + sField('bank.upi', 'UPI ID', { placeholder: 'name@bank' }) +
       '</div></section>' +
@@ -300,18 +300,19 @@
         hint: '“Signed B&W PDF” is on every final document: black and white, with your stamp and signature.' }) +
       '</div><p class="muted small">PNG or JPG, under 1.5 MB. A signature, or your stamp with your signature on it, on a white or clear background looks best.</p></section>' +
       '<section class="card"><h2>Numbering</h2><p class="muted">Each type has its own series per financial year (April–March). A document gets its number when you finalise it: the next in the series, a cancelled number given again, or one you type (for documents issued before this app). The series always continues after the highest number recorded in it.</p><div class="grid3">' +
-      sField('series.INV.prefix', 'Tax invoice prefix', { hint: 'A tax invoice number can have at most 16 characters' }) + sField('series.PI.prefix', 'Proforma prefix') + sField('series.PO.prefix', 'PO prefix') +
+      sField('series.INV.prefix', 'Tax invoice prefix', { hint: 'A tax invoice number can have at most 16 characters' }) + sField('series.QT.prefix', 'Quotation prefix') + sField('series.PI.prefix', 'Proforma prefix') + sField('series.PO.prefix', 'PO prefix') +
       sField('series.DC.prefix', 'Delivery challan prefix', { hint: 'A challan number can have at most 16 characters' }) +
       sField('series.fyStyle', 'Year in the number', { select: options([['26-27', '26-27, e.g. PEW/26-27/0001'], ['2627', '2627, e.g. PEW/2627/07']], s.series.fyStyle) }) +
       sField('series.pad', 'Digits in the number', { select: options([['1', '1, e.g. 7'], ['2', '2, e.g. 07'], ['3', '3, e.g. 007'], ['4', '4, e.g. 0007'], ['5', '5, e.g. 00007']], s.series.pad) }) +
       sField('pdf.copies', 'Tax invoice copies in the PDF', { select: options([['Original', 'Original only'], ['Original + Duplicate', 'Original + duplicate'], ['Original + Duplicate + Triplicate', 'Original + duplicate + triplicate (goods)']], s.pdf.copies) }) +
       '</div><div class="series">' + series + '</div>' +
       '<h3>Cancelled numbers you can give again</h3><p class="muted small">Numbers of documents cancelled outside this app, separated by commas, e.g. PEW/2627/0002, PEW/2627/0003. Documents cancelled in this app are offered by themselves. Each number is offered under Number until it is used.</p><div class="grid3">' +
-      sField('series.INV.reuse', 'Tax invoices', { textarea: true, rows: 2 }) + sField('series.PI.reuse', 'Proformas', { textarea: true, rows: 2 }) + sField('series.PO.reuse', 'Purchase orders', { textarea: true, rows: 2 }) + sField('series.DC.reuse', 'Delivery challans', { textarea: true, rows: 2 }) +
+      sField('series.INV.reuse', 'Tax invoices', { textarea: true, rows: 2 }) + sField('series.QT.reuse', 'Quotations', { textarea: true, rows: 2 }) + sField('series.PI.reuse', 'Proformas', { textarea: true, rows: 2 }) + sField('series.PO.reuse', 'Purchase orders', { textarea: true, rows: 2 }) + sField('series.DC.reuse', 'Delivery challans', { textarea: true, rows: 2 }) +
       '</div><p class="hint warn">GST rule 46: each invoice number is used once in a financial year. Give a cancelled number again only if that invoice was never sent or reported in GSTR-1. Ask your CA if unsure.</p>' +
       '<div class="actions left"><button class="btn" data-action="series-check">Check all series for gaps</button></div><div id="series-result"></div></section>' +
       '<section class="card"><h2>Default notes and terms</h2><div class="grid2">' +
       sField('notes.INV', 'Note on tax invoices', { textarea: true, rows: 2 }) + sField('terms.INV', 'Terms on tax invoices', { textarea: true }) +
+      sField('notes.QT', 'Note on quotations', { textarea: true, rows: 2 }) + sField('terms.QT', 'Terms on quotations', { textarea: true }) +
       sField('notes.PI', 'Note on proformas', { textarea: true, rows: 2 }) + sField('terms.PI', 'Terms on proformas', { textarea: true }) +
       sField('notes.PO', 'Note on purchase orders', { textarea: true, rows: 2 }) + sField('terms.PO', 'Terms on purchase orders', { textarea: true }) +
       sField('notes.DC', 'Note on delivery challans', { textarea: true, rows: 2 }) + sField('terms.DC', 'Terms on delivery challans', { textarea: true }) +
@@ -341,6 +342,9 @@
       type: type, status: 'DRAFT', number: '', date: PB.today(), party: {}, pos: { code: type === 'PO' ? s.firm.stateCode : '' }, posAuto: true,
       reverseCharge: false, pricesIncludeGst: false, roundOff: true, refs: {}, shipTo: { same: true }, declaredValue: '',
       items: [blankLine()], notes: s.notes[type] || '', terms: s.terms[type] || '',
+      // On this PDF (owner, 4 Dec): phone and email for this document only (empty: Settings), signatory and bank
+      // details on or off. A quotation asks for no payment, so it starts without bank details.
+      print: { phone: '', email: '', sign: true, bank: type !== 'QT' },
       annexure: { enabled: false, title: 'Annexure A', intro: '', rows: [], notes: '' }, meta: {}
     };
   }
@@ -376,8 +380,9 @@
     var histNote = hist.length ? '<p class="muted small">Amended ' + (hist.length === 1 ? 'once' : hist.length + ' times') + '. Last: ' + esc(PB.prettyDate(String(hist[hist.length - 1].at).slice(0, 10))) + ', ' + esc(hist[hist.length - 1].reason) + '</p>' : '';
     var sameLabel = isPO ? 'Our address' : 'Same as bill to';
     var refsHtml = {
-      INV: refField('refs.poNumber', 'Customer PO no.') + refField('refs.poDate', 'PO date', 'date') + refField('refs.dueDate', 'Due date', 'date') + refField('refs.eWayBill', 'E-way bill no.') + refField('refs.vehicleNo', 'Vehicle no.') + refField('refs.piNumber', 'Proforma ref.'),
-      PI: refField('refs.validTill', 'Valid till', 'date') + refField('refs.deliveryPeriod', 'Delivery period', null, 'e.g. 3–4 weeks from advance') + refField('refs.paymentTerms', 'Payment terms', null, 'e.g. 50% advance') + refField('refs.poNumber', 'Customer ref.') + refField('refs.vehicleNo', 'Vehicle no.'),
+      INV: refField('refs.poNumber', 'Customer PO no.') + refField('refs.poDate', 'PO date', 'date') + refField('refs.dueDate', 'Due date', 'date') + refField('refs.eWayBill', 'E-way bill no.') + refField('refs.vehicleNo', 'Vehicle no.') + refField('refs.piNumber', 'Proforma ref.') + refField('refs.quoteRef', 'Quotation ref.'),
+      PI: refField('refs.validTill', 'Valid till', 'date') + refField('refs.deliveryPeriod', 'Delivery period', null, 'e.g. 3–4 weeks from advance') + refField('refs.paymentTerms', 'Payment terms', null, 'e.g. 50% advance') + refField('refs.poNumber', 'Customer ref.') + refField('refs.vehicleNo', 'Vehicle no.') + refField('refs.quoteRef', 'Quotation ref.'),
+      QT: refField('refs.validTill', 'Valid till', 'date') + refField('refs.deliveryPeriod', 'Delivery period', null, 'e.g. 2 weeks from order') + refField('refs.paymentTerms', 'Payment terms', null, 'e.g. 50% advance') + refField('refs.poNumber', 'Your ref.', null, 'Their enquiry or tender ref.'),
       PO: refField('refs.deliveryDate', 'Deliver by', 'date') + refField('refs.paymentTerms', 'Payment terms', null, 'e.g. 30 days after delivery') + refField('refs.deliveryTerms', 'Delivery terms', null, 'e.g. freight included') + refField('refs.quoteRef', 'Vendor quotation ref.'),
       // Purpose: the e-way bill's reasons for moving goods, offered as suggestions; any text is allowed.
       DC: '<label>Purpose<input data-f="refs.purpose" list="dl-purpose" value="' + esc(get(d, 'refs.purpose')) + '" placeholder="e.g. Supply, For own use"' + dis + '></label>' +
@@ -407,7 +412,7 @@
     var detailsCard = '<section class="card"><h2>Details</h2><div class="grid3">' + numberField(d, ro) +
       '<label>Date<input type="date" data-f="date" value="' + esc(d.date) + '"' + dis + '></label>' +
       '<label>Place of supply' + (isDC ? ' (optional)' : '') + '<select data-pos' + dis + '>' + stateOptions(d.pos && d.pos.code, isDC ? 'None' : 'Choose the state') + '</select>' + posHint + '</label>' +
-      (isPO ? '<div></div>' : isDC ? '' : '<label>Reverse charge<select data-f="reverseCharge" data-bool' + dis + '>' + options([['false', 'No'], ['true', 'Yes']], String(!!d.reverseCharge)) + '</select></label>') +
+      (isPO ? '<div></div>' : isDC || d.type === 'QT' ? '' : '<label>Reverse charge<select data-f="reverseCharge" data-bool' + dis + '>' + options([['false', 'No'], ['true', 'Yes']], String(!!d.reverseCharge)) + '</select></label>') +
       refsHtml + '</div>' +
       (isDC ? '' : '<div class="toggles"><label class="check"><input type="checkbox" data-f="pricesIncludeGst" data-check' + (d.pricesIncludeGst ? ' checked' : '') + dis + '> Rates include GST</label>' +
       '<label class="check"><input type="checkbox" data-f="roundOff" data-check' + (d.roundOff !== false ? ' checked' : '') + dis + '> Round the total to the nearest rupee</label></div>') +
@@ -440,7 +445,15 @@
     var notesCard = '<section class="card"><h2>Notes and terms</h2><div class="grid2"><label>Note<textarea data-f="notes" rows="3"' + dis + '>' + esc(d.notes) + '</textarea></label>' +
       '<label>Terms and conditions<textarea data-f="terms" rows="5"' + dis + '>' + esc(d.terms) + '</textarea></label></div></section>';
 
-    return head + errs + partyCard + detailsCard + itemsCard + annexCard + notesCard + '<div class="sticky-actions">' + docActions(d) + '</div>';
+    // On this PDF (owner, 4 Dec): a phone and email for this document only, and the signatory and bank details on or off.
+    var pr = d.print || {}, firmNow = d.firm || S.settings.firm;
+    var printCard = '<section class="card"><h2>On this PDF</h2><p class="muted small">The phone and email printed under your address. Leave them empty to use the ones in Settings.</p><div class="grid2">' +
+      '<label>Phone<input data-f="print.phone" value="' + esc(pr.phone || '') + '" placeholder="' + esc(firmNow.phone || '') + '" inputmode="tel"' + dis + '></label>' +
+      '<label>Email<input data-f="print.email" value="' + esc(pr.email || '') + '" placeholder="' + esc(firmNow.email || '') + '" inputmode="email"' + dis + '></label></div>' +
+      '<div class="toggles"><label class="check"><input type="checkbox" data-f="print.sign" data-check' + (pr.sign !== false ? ' checked' : '') + dis + '> Authorised signatory</label>' +
+      (isPO || isDC ? '' : '<label class="check"><input type="checkbox" data-f="print.bank" data-check' + (pr.bank !== false ? ' checked' : '') + dis + '> Bank details (Pay to)</label>') + '</div></section>';
+
+    return head + errs + partyCard + detailsCard + itemsCard + annexCard + notesCard + printCard + '<div class="sticky-actions">' + docActions(d) + '</div>';
   }
 
   var WARN = {
@@ -507,6 +520,8 @@
       b.push('<button class="btn" data-action="doc-save">Save draft</button>');
       b.push('<button class="btn" data-action="doc-preview">Preview PDF</button>');
       b.push('<button class="btn primary" data-action="doc-finalise">Finalise</button>');
+      if (d.type === 'QT') b.push('<button class="btn" data-action="doc-to-proforma">Make proforma</button>');
+      if (d.type === 'PI') b.push('<button class="btn" data-action="doc-to-quotation">Make quotation</button>');
       if (d.id) b.push('<button class="btn danger ghost" data-action="doc-delete">Delete draft</button>');
     } else {
       var url = d.meta && d.meta.pdfUrl;
@@ -517,7 +532,8 @@
       if (d.status === 'FINAL') b.push('<button class="btn" data-action="doc-download-signed" title="Black and white, with your stamp and signature">Signed B&amp;W PDF</button>');
       if (url) b.push('<button class="btn" data-action="doc-email">Email…</button>');
       b.push('<button class="btn" data-action="doc-duplicate">Duplicate</button>');
-      if (d.type === 'PI' && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-invoice">Make tax invoice</button>');
+      if (d.type === 'QT' && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-proforma">Make proforma</button>');
+      if ((d.type === 'PI' || d.type === 'QT') && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-invoice">Make tax invoice</button>');
       if ((d.type === 'PI' || d.type === 'INV') && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-challan">Make delivery challan</button>');
       if (d.status === 'FINAL') b.push('<button class="btn" data-action="doc-amend">Amend…</button>');
       if (d.status === 'FINAL') b.push('<button class="btn danger ghost" data-action="doc-cancel">Cancel…</button>');
@@ -580,7 +596,7 @@
     var c = calc(doc);
     var imgs = Object.assign({}, o.images || S.images || {});
     if (!o.signed && (S.settings.sign || {}).use !== 'all') imgs.signature = null;
-    var dd = PBPDF.build(doc, c, S.settings, imgs, { watermark: watermark, bw: !!o.bw });
+    var dd = PBPDF.build(doc, c, S.settings, imgs, { watermark: watermark, bw: !!o.bw, signed: !!o.signed });
     return pdfMake.createPdf(dd);
   }
   /** The same image in shades of grey (keeps transparency), for black-and-white PDFs. */
@@ -822,6 +838,7 @@
         reverseCharge: PB.yesNo(r.get('rc'), false), pricesIncludeGst: PB.yesNo(r.get('incl'), false), roundOff: PB.yesNo(r.get('round'), true),
         refs: refV ? (g.type === 'PO' ? { quoteRef: refV } : { poNumber: refV }) : {}, shipTo: { same: true }, items: items,
         notes: cellStr(r.get('notes')) || (S.settings.notes[g.type] || ''), terms: S.settings.terms[g.type] || '',
+        print: { phone: '', email: '', sign: true, bank: g.type !== 'QT' },
         annexure: { enabled: false, title: 'Annexure A', intro: '', rows: [], notes: '' }, meta: {}
       }
     };
@@ -850,7 +867,7 @@
     data.forEach(function (r) {
       if (isExample(r.get('party')) || isExample(r.get('item'))) { skipped++; return; }
       var type = PB.docTypeOf(r.get('type')), ref = cellStr(r.get('ref'));
-      if (!type) { problems.push('Row ' + r.n + ': Type must be Invoice, Proforma or PO.'); return; }
+      if (!type) { problems.push('Row ' + r.n + ': Type must be Invoice, Quotation, Proforma or PO.'); return; }
       if (!ref) { problems.push('Row ' + r.n + ': Doc no. is empty. Write the same value on every line of one document.'); return; }
       var key = type + '|' + ref.toUpperCase(), g = groups[key];
       if (!g) { g = groups[key] = { type: type, ref: ref, first: r, lines: [] }; order.push(key); }
@@ -1124,11 +1141,15 @@
     'doc-duplicate': function () { openNew(S.doc.type, copyDoc(S.doc, S.doc.type)); toast('Copy made. It is a new draft.'); },
     'doc-to-invoice': function () {
       var inv = copyDoc(S.doc, 'INV');
-      inv.refs.piNumber = S.doc.number;
+      if (S.doc.type === 'QT') inv.refs.quoteRef = S.doc.number;
+      else { inv.refs.piNumber = S.doc.number; inv.refs.quoteRef = (S.doc.refs || {}).quoteRef || ''; }
       inv.refs.vehicleNo = (S.doc.refs || {}).vehicleNo || '';
       var from = S.doc.number;   // read before openNew replaces S.doc
       openNew('INV', inv); toast('Tax invoice draft made from ' + from + '. Check it and finalise.');
     },
+    // Quotation → proforma (the quotation's number goes on it), and a proforma draft → quotation (owner, 4 Dec).
+    'doc-to-proforma': function () { return convertDoc('PI', function (pi, src) { if (src.number) pi.refs.quoteRef = src.number; }); },
+    'doc-to-quotation': function () { return convertDoc('QT'); },
     'doc-to-challan': function () {
       var dc = copyDoc(S.doc, 'DC');
       dc.refs.invoiceRef = S.doc.number;
@@ -1287,6 +1308,20 @@
     } catch (e) { /* already shown */ }
   }
 
+  /** A new draft of another type made from this document. A draft with unsaved changes is saved first. */
+  async function convertDoc(type, extra) {
+    var src = S.doc;
+    if (src.status === 'DRAFT' && S.dirty) {
+      var res = await run('Saving draft…', function () { return call('apiSaveDraft', src); });
+      S.doc = src = res.doc; S.dirty = false; upsertSummary(res.summary);
+    }
+    var fresh = copyDoc(src, type);
+    if (extra) extra(fresh, src);
+    var from = src.number || ('the ' + PB.TYPES[src.type].short.toLowerCase() + ' draft');
+    openNew(type, fresh);
+    toast(PB.TYPES[type].title + ' draft made from ' + from + '. Check it and finalise.');
+  }
+  var QUOTE_PAIR = { QT: 1, PI: 1 };
   function copyDoc(src, type) {
     var d = clone(src);
     var fresh = newDoc(type);
@@ -1294,8 +1329,15 @@
     fresh.items = d.items; fresh.pricesIncludeGst = d.pricesIncludeGst; fresh.roundOff = d.roundOff; fresh.reverseCharge = d.reverseCharge;
     fresh.annexure = d.annexure || fresh.annexure;
     if (type === d.type) { fresh.notes = d.notes; fresh.terms = d.terms; fresh.declaredValue = d.declaredValue || ''; }
+    // Quotation ↔ proforma: a note or terms written for this deal go along; the type's own defaults do not.
+    else if (QUOTE_PAIR[type] && QUOTE_PAIR[d.type]) ['notes', 'terms'].forEach(function (k) { if (d[k] && d[k] !== ((S.settings[k] || {})[d.type] || '')) fresh[k] = d[k]; });
     var r = d.refs || {};
-    fresh.refs = type === d.type ? { poNumber: r.poNumber, paymentTerms: r.paymentTerms, deliveryTerms: r.deliveryTerms, deliveryPeriod: r.deliveryPeriod, purpose: r.purpose, transporter: r.transporter } : {};
+    fresh.refs = type === d.type ? { poNumber: r.poNumber, paymentTerms: r.paymentTerms, deliveryTerms: r.deliveryTerms, deliveryPeriod: r.deliveryPeriod, purpose: r.purpose, transporter: r.transporter }
+      : QUOTE_PAIR[type] && QUOTE_PAIR[d.type] ? { poNumber: r.poNumber, paymentTerms: r.paymentTerms, deliveryPeriod: r.deliveryPeriod } : {};
+    // The phone, email and signatory chosen for this document go along. Bank details: as chosen on a copy of the
+    // same type, otherwise the new type's default (a quotation made into a proforma prints them again).
+    var p = d.print || {};
+    fresh.print = { phone: p.phone || '', email: p.email || '', sign: p.sign !== false, bank: type === d.type ? p.bank !== false : fresh.print.bank };
     fresh.meta = { sourceId: src.id };
     return fresh;
   }

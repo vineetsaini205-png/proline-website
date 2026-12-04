@@ -361,6 +361,40 @@ t('challan numbers: at most 16 characters (GST rule 55)', () => {
   assert.equal(apiFinalise(dc).doc.number, 'PEW-DC/' + PB.fy(today).compact + '/02');
 });
 
+t('quotation (owner, 4 Dec): own series and folder, not in the GST register; the PDF options are kept', () => {
+  const r = cust.registrations[0], fyC = PB.fy(today).compact;
+  const party = { id: cust.id, name: cust.name, gstin: r.gstin, address: r.address, city: r.city, stateCode: r.stateCode, pin: r.pin };
+  const boot2 = apiBootstrap();
+  assert.equal(boot2.series.QT.next, 'PEW-QT/' + fyC + '/01');
+  assert.equal(boot2.settings.series.QT.prefix, 'PEW-QT');
+  assert.match(boot2.settings.terms.QT, /valid until the date shown/);
+  const qt = { type: 'QT', date: today, party, pos: { code: '09' }, refs: { validTill: today, paymentTerms: '50% advance', poNumber: 'ENQ-7' },
+    items: [{ name: 'Site survey', type: 'Service', hsn: '998346', qty: 17, unit: 'Visit', rate: 3000, gstRate: 18 }],
+    shipTo: { same: false, name: 'Survey sites', address: 'As listed in Annexure A', city: 'Agra', stateCode: '09' },
+    print: { phone: ' +91 00000 22222 ', email: 'quotes@example.com', sign: false, bank: false } };
+  const draft = apiSaveDraft(qt);
+  assert.deepEqual(draft.doc.print, { phone: '+91 00000 22222', email: 'quotes@example.com', sign: false, bank: false });
+  const invNext = apiBootstrap().series.INV.next, piNext = apiBootstrap().series.PI.next, registerRows = raw('Register').length, mails = FAKE.mails.length;
+  const res = apiFinalise(draft.doc);
+  assert.equal(res.doc.number, 'PEW-QT/' + fyC + '/01');
+  assert.equal(res.doc.calc.payable, 60180);
+  assert.equal(res.doc.calc.igst, 9180, 'sites in Uttar Pradesh: IGST');
+  assert.equal(res.doc.print.sign, false);
+  assert.equal(res.series.QT.next, 'PEW-QT/' + fyC + '/02');
+  assert.equal(res.series.INV.next, invNext, 'the invoice series is not touched');
+  assert.equal(res.series.PI.next, piNext, 'the proforma series is not touched');
+  assert.equal(raw('Register').length, registerRows, 'a quotation is not a tax invoice');
+  const pdf = apiStorePdf(res.doc.id, b64('%PDF quotation'), { email: true });
+  assert.equal(FAKE.files[pdf.pdfFileId].folder.path(), 'Proline Billing/' + PB.fy(today).long + '/Quotations');
+  assert.match(FAKE.mails[mails].subject, /^Quotation PEW-QT\/\d{4}\/01/);
+  // A document saved before these options prints the signatory and bank details, as before.
+  const old = apiSaveDraft({ type: 'PI', date: today, party, pos: { code: '07' }, items: qt.items });
+  assert.deepEqual(old.doc.print, { phone: '', email: '', sign: true, bank: true });
+  assert.throws(() => apiSaveSettings({ 'series.QT.prefix': 'PEW QT' }), /prefix may use letters/);
+  assert.equal(apiSaveSettings({ 'series.QT.prefix': 'PEW-Q' }).settings.series.QT.prefix, 'PEW-Q');
+  apiSaveSettings({ 'series.QT.prefix': 'PEW-QT' });
+});
+
 t('web app page: title and the Proline tab icon', () => {
   const out = doGet();
   assert.equal(out.favicon, 'https://www.prolineelectricalworks.com/favicon-32.png');

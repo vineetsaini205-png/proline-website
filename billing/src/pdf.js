@@ -25,6 +25,7 @@ var PBPDF = (function () {
   var LABELS = {
     INV: { title: 'TAX INVOICE', no: 'Invoice No.', party: 'BILL TO', ship: 'SHIP TO / SITE', details: 'INVOICE DETAILS' },
     PI: { title: 'PROFORMA INVOICE', no: 'Proforma No.', party: 'BILL TO', ship: 'SHIP TO / SITE', details: 'DETAILS' },
+    QT: { title: 'QUOTATION', no: 'Quotation No.', party: 'QUOTATION FOR', ship: 'SITE', details: 'DETAILS' },
     PO: { title: 'PURCHASE ORDER', no: 'PO No.', party: 'VENDOR', ship: 'DELIVER TO', details: 'ORDER DETAILS' },
     DC: { title: 'DELIVERY CHALLAN', no: 'Challan No.', party: 'BILL TO', ship: 'SHIP TO / DELIVER AT', details: 'DISPATCH DETAILS' }
   };
@@ -33,6 +34,14 @@ var PBPDF = (function () {
   function m(x) { return PB.money(x); }
   function label(text) { return { text: text, fontSize: 8.3, bold: true, color: C.greenText, characterSpacing: 0.8, margin: [0, 0, 0, 3] }; }
   function lines(arr) { return arr.filter(function (x) { return x !== null && x !== undefined && x !== ''; }); }
+  /**
+   * What this document prints (owner, 4 Dec): its own phone and email (empty: the firm's from Settings), and the
+   * authorised signatory and bank details on or off. Documents saved before this print both, as they always did.
+   */
+  function printOpts(doc, firm) {
+    var p = doc.print || {};
+    return { phone: t(p.phone).trim() || t(firm.phone), email: t(p.email).trim() || t(firm.email), sign: p.sign !== false, bank: p.bank !== false };
+  }
   function addr(o) {
     if (!o) return [];
     var cityLine = [t(o.city), t(o.pin)].filter(Boolean).join(' – ');
@@ -69,20 +78,20 @@ var PBPDF = (function () {
   }
 
   function header(doc, firm, images, copyLabel) {
-    var L = LABELS[doc.type];
+    var L = LABELS[doc.type], po = printOpts(doc, firm);
     var firmLines = lines([
       firm.legalName && firm.tradeName && firm.legalName !== firm.tradeName ? { text: firm.legalName, fontSize: 9.8, color: C.muted } : null,
       firm.address1 ? { text: firm.address1 } : null,
       firm.address2 ? { text: firm.address2 } : null,
       (firm.city || firm.pin || firm.stateCode) ? { text: lines([t(firm.city), t(firm.pin)]).join(' – ') + (firm.stateCode ? (firm.city || firm.pin ? ', ' : '') + PB.stateName(firm.stateCode) + ' (' + firm.stateCode + ')' : '') } : null,
       firm.gstin || firm.pan ? { text: regLine([['GSTIN', firm.gstin], ['PAN', firm.pan], ['Udyam', firm.udyam]]), bold: true, color: C.ink, fontSize: 8.8, margin: [0, 2, 0, 0] } : null,
-      (firm.phone || firm.email) ? { text: lines([t(firm.phone), t(firm.email)]).join('   |   '), color: C.muted } : null,
+      (po.phone || po.email) ? { text: lines([po.phone, po.email]).join('   |   '), color: C.muted } : null,
       firm.website ? { text: t(firm.website), color: C.muted } : null
     ]);
     var r = doc.refs || {};
     var metaRows = [[L.no, doc.number || 'DRAFT', true], ['Date', PB.prettyDate(doc.date)]];
     if (doc.type === 'INV' && r.dueDate) metaRows.push(['Due date', PB.prettyDate(r.dueDate)]);
-    if (doc.type === 'PI' && r.validTill) metaRows.push(['Valid till', PB.prettyDate(r.validTill)]);
+    if ((doc.type === 'PI' || doc.type === 'QT') && r.validTill) metaRows.push(['Valid till', PB.prettyDate(r.validTill)]);
     if (doc.type === 'PO' && r.deliveryDate) metaRows.push(['Deliver by', PB.prettyDate(r.deliveryDate)]);
     var meta = metaRows.map(function (m) {
       return [{ text: '' }, { text: m[0], color: C.muted }, { text: ':', color: C.muted }, { text: m[1], bold: !!m[2], color: C.ink }];
@@ -123,7 +132,7 @@ var PBPDF = (function () {
     var st = doc.shipTo || { same: true };
     if (st.same) {
       if (doc.type === 'PO') ship = ship.concat([{ text: firm.tradeName || firm.legalName, bold: true, color: C.ink }]).concat(addr({ address: lines([firm.address1, firm.address2]).join(', '), city: firm.city, pin: firm.pin, stateCode: firm.stateCode }));
-      else ship.push({ text: 'Same as bill to', color: C.muted });
+      else ship.push({ text: doc.type === 'QT' ? 'At the address above' : 'Same as bill to', color: C.muted });
     } else {
       ship = ship.concat([{ text: t(st.name), bold: true, color: C.ink }]).concat(addr(st)).concat(st.gstin ? [{ text: 'GSTIN : ' + st.gstin, bold: true, color: C.ink }] : []);
     }
@@ -134,10 +143,12 @@ var PBPDF = (function () {
     if (doc.type === 'INV') {
       row('Customer PO', lines([t(r.poNumber), r.poDate ? 'dated ' + PB.prettyDate(r.poDate) : '']).join(' '));
       row('Proforma ref.', t(r.piNumber));
+      row('Quotation ref.', t(r.quoteRef));
       row('E-way bill', t(r.eWayBill));
       row('Vehicle no.', t(r.vehicleNo));
     }
-    if (doc.type === 'PI') { row('Delivery', t(r.deliveryPeriod)); row('Payment terms', t(r.paymentTerms)); row('Your ref.', t(r.poNumber)); row('Vehicle no.', t(r.vehicleNo)); }
+    if (doc.type === 'PI') { row('Delivery', t(r.deliveryPeriod)); row('Payment terms', t(r.paymentTerms)); row('Your ref.', t(r.poNumber)); row('Quotation ref.', t(r.quoteRef)); row('Vehicle no.', t(r.vehicleNo)); }
+    if (doc.type === 'QT') { row('Delivery', t(r.deliveryPeriod)); row('Payment terms', t(r.paymentTerms)); row('Your ref.', t(r.poNumber)); }
     if (doc.type === 'PO') { row('Quotation ref.', t(r.quoteRef)); row('Payment terms', t(r.paymentTerms)); row('Delivery terms', t(r.deliveryTerms)); }
     if (doc.type === 'DC') {
       row('Purpose', t(r.purpose));
@@ -239,8 +250,8 @@ var PBPDF = (function () {
     return { stack: [t1, t2] };
   }
 
-  function bankBlock(doc, bank) {
-    if (doc.type === 'PO' || doc.type === 'DC' || !bank) return null;
+  function bankBlock(doc, bank, po) {
+    if (doc.type === 'PO' || doc.type === 'DC' || !bank || !po.bank) return null;
     var rows = [];
     var r = function (k, v) { if (v) rows.push([{ text: k, color: C.muted }, { text: v, color: C.ink, bold: k === 'A/c no.' }]); };
     r('Bank', bank.name); r('A/c name', bank.accountName); r('A/c no.', bank.accountNo); r('IFSC', bank.ifsc); r('Branch', bank.branch); r('UPI', bank.upi);
@@ -265,10 +276,10 @@ var PBPDF = (function () {
     return out;
   }
 
-  function copyContent(doc, calc, firm, bank, sign, settings, images, copyLabel) {
-    if (doc.type === 'DC') return challanContent(doc, calc, firm, sign, images, copyLabel);
+  function copyContent(doc, calc, firm, bank, sign, settings, images, copyLabel, po) {
+    if (doc.type === 'DC') return challanContent(doc, calc, firm, sign, images, copyLabel, po);
     var left = [label('AMOUNT IN WORDS'), { text: calc.words, bold: true, color: C.ink, fontSize: 10 }];
-    var bankB = bankBlock(doc, bank);
+    var bankB = bankBlock(doc, bank, po);
     if (bankB) left.push(bankB);
     var c = [
       header(doc, firm, images, copyLabel),
@@ -276,8 +287,10 @@ var PBPDF = (function () {
       partyBlock(doc, firm),
       itemsTable(calc),
       { columns: [{ width: '*', stack: left }, { width: 196, stack: [totalsTable(calc)] }], columnGap: 18, margin: [0, 10, 0, 0], unbreakable: true },
-      // Notes and terms on the left, signature on the right, kept together on one page.
-      { columns: [{ width: '*', stack: notesTerms(doc) }, { width: 196, stack: [signBlock(doc, firm, sign, images)] }], columnGap: 18, margin: [0, 12, 0, 0], unbreakable: true }
+      // Notes and terms on the left, signature on the right, kept together on one page. Without the signatory
+      // (owner, 4 Dec) the notes and terms take the whole width.
+      po.sign ? { columns: [{ width: '*', stack: notesTerms(doc) }, { width: 196, stack: [signBlock(doc, firm, sign, images)] }], columnGap: 18, margin: [0, 12, 0, 0], unbreakable: true }
+        : { stack: notesTerms(doc), margin: [0, 12, 0, 0], unbreakable: true }
     ];
     if (doc.type === 'PO') c.push({ margin: [0, 16, 0, 0], text: 'Accepted by the vendor (signature and stamp): ______________________________', fontSize: 9.2, color: C.muted });
     if (doc.status === 'CANCELLED' && doc.meta && doc.meta.cancelReason) {
@@ -287,7 +300,7 @@ var PBPDF = (function () {
   }
 
   /** A delivery challan: items and value, then the receiver and the authorised signatory side by side. */
-  function challanContent(doc, calc, firm, sign, images, copyLabel) {
+  function challanContent(doc, calc, firm, sign, images, copyLabel, po) {
     var left = [label('VALUE IN WORDS'), { text: calc.words, bold: true, color: C.ink, fontSize: 10 }];
     var nt = notesTerms(doc);
     if (nt.length) left.push({ stack: nt, margin: [0, 10, 0, 0] });
@@ -297,7 +310,7 @@ var PBPDF = (function () {
       partyBlock(doc, firm),
       challanTable(calc),
       { columns: [{ width: '*', stack: left }, { width: 196, stack: [challanValue(calc)] }], columnGap: 18, margin: [0, 10, 0, 0], unbreakable: true },
-      { columns: [{ width: '*', stack: [receiverBlock()] }, { width: 196, stack: [signBlock(doc, firm, sign, images)] }], columnGap: 18, margin: [0, 18, 0, 0], unbreakable: true }
+      { columns: [{ width: '*', stack: [receiverBlock()] }, { width: 196, stack: po.sign ? [signBlock(doc, firm, sign, images)] : [] }], columnGap: 18, margin: [0, 18, 0, 0], unbreakable: true }
     ];
     if (doc.status === 'CANCELLED' && doc.meta && doc.meta.cancelReason) {
       c.splice(2, 0, { text: 'CANCELLED on ' + PB.prettyDate(String(doc.meta.cancelledAt || '').slice(0, 10)) + ': ' + doc.meta.cancelReason, color: C.red, bold: true, fontSize: 10.4, margin: [0, 0, 0, 8] });
@@ -329,7 +342,8 @@ var PBPDF = (function () {
 
   /**
    * doc: the document; calc: PB.compute(doc, …); settings: app settings (used for drafts);
-   * images: { logo, signature } data URLs; opts.watermark: 'DRAFT' | 'CANCELLED'.
+   * images: { logo, signature } data URLs; opts.watermark: 'DRAFT' | 'CANCELLED'; opts.bw: black and white;
+   * opts.signed: the "Signed B&W PDF" download, which prints the signatory even when the document hides it.
    */
   function build(doc, calc, settings, images, opts) {
     opts = opts || {};
@@ -338,6 +352,8 @@ var PBPDF = (function () {
     var firm = doc.firm || settings.firm || {};
     var bank = doc.bank || settings.bank || {};
     var sign = doc.sign || settings.sign || {};
+    var po = printOpts(doc, firm);
+    if (opts.signed) po.sign = true;
     var copies = [doc.type === 'INV' ? 'Original for recipient' : doc.type === 'DC' ? 'Original for consignee' : null];
     // GST rule 55(2): a challan for goods is made in triplicate, each copy marked for whom it is.
     if (doc.type === 'DC' && doc.status !== 'DRAFT') copies = ['Original for consignee', 'Duplicate for transporter', 'Triplicate for consigner'];
@@ -350,7 +366,7 @@ var PBPDF = (function () {
     }
     var content = [];
     copies.forEach(function (cl, i) {
-      var part = copyContent(doc, calc, firm, bank, sign, settings, images, cl);
+      var part = copyContent(doc, calc, firm, bank, sign, settings, images, cl, po);
       if (i > 0) part[0] = { stack: [part[0]], pageBreak: 'before' };
       content = content.concat(part);
     });
