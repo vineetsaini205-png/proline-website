@@ -384,6 +384,7 @@ const page_ = 'file://' + path.join(__dirname, '..', 'dist', 'test.html');
   await page.waitForSelector(`tr[data-open="${pi}"]`);
   await page.click(`tr[data-open="${pi}"]`);
   await page.waitForSelector('.doc-head [data-action="doc-to-challan"]');
+  assert.ok(await page.$('.doc-head [data-action="doc-to-quotation"]'), 'a final proforma can be made into a quotation');
   await page.click('.doc-head [data-action="doc-to-challan"]');
   await page.waitForFunction(() => /New delivery challan/.test(document.querySelector('.doc-head h1').textContent));
   assert.equal(await page.inputValue('[data-f="refs.invoiceRef"]'), await page.evaluate((id) => PBApp.S.docs.find((d) => d.id === id).number, pi));

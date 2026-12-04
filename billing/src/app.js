@@ -534,6 +534,7 @@
       b.push('<button class="btn" data-action="doc-duplicate">Duplicate</button>');
       if (d.type === 'QT' && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-proforma">Make proforma</button>');
       if ((d.type === 'PI' || d.type === 'QT') && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-invoice">Make tax invoice</button>');
+      if (d.type === 'PI' && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-quotation">Make quotation</button>');
       if ((d.type === 'PI' || d.type === 'INV') && d.status === 'FINAL') b.push('<button class="btn" data-action="doc-to-challan">Make delivery challan</button>');
       if (d.status === 'FINAL') b.push('<button class="btn" data-action="doc-amend">Amend…</button>');
       if (d.status === 'FINAL') b.push('<button class="btn danger ghost" data-action="doc-cancel">Cancel…</button>');
@@ -1147,7 +1148,7 @@
       var from = S.doc.number;   // read before openNew replaces S.doc
       openNew('INV', inv); toast('Tax invoice draft made from ' + from + '. Check it and finalise.');
     },
-    // Quotation → proforma (the quotation's number goes on it), and a proforma draft → quotation (owner, 4 Dec).
+    // Quotation → proforma (the quotation's number goes on it), and proforma → quotation (owner, 4 Dec).
     'doc-to-proforma': function () { return convertDoc('PI', function (pi, src) { if (src.number) pi.refs.quoteRef = src.number; }); },
     'doc-to-quotation': function () { return convertDoc('QT'); },
     'doc-to-challan': function () {
